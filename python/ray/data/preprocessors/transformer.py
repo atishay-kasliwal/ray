@@ -98,6 +98,12 @@ class PowerTransformer(SerializablePreprocessorBase):
 
     def _transform_pandas(self, df: pd.DataFrame):
         def column_power_transformer(s: pd.Series):
+            # The formulas below raise to a float power, so compute them in
+            # floating point. In an integer dtype, NumPy refuses a negative
+            # power and `s + 1` raised to a power wraps around on overflow.
+            if pd.api.types.is_integer_dtype(s.dtype):
+                s = s.astype(np.float64)
+
             if self._method == "yeo-johnson":
                 result = np.zeros_like(s, dtype=np.float64)
                 # Binary mask. `fillna(False)` is what keeps it binary: an

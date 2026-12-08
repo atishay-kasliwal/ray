@@ -152,6 +152,31 @@ def test_power_transformer_empty_batch():
     assert list(empty_out.columns) == ["A", "B"]
 
 
+@pytest.mark.parametrize("dtype", ["int64", "Int64", "int64[pyarrow]"])
+def test_power_transformer_integer_columns(dtype):
+    """Tests that integer columns are transformed in floating point."""
+    # A negative power on integers raises in NumPy.
+    df = pd.DataFrame({"A": pd.Series([1, 2, 4], dtype=dtype)})
+    transformer = PowerTransformer(["A"], power=-1, method="box-cox")
+    out = transformer.transform_batch(df)
+    np.testing.assert_allclose(out["A"].to_numpy(dtype=float), [0, 0.5, 0.75])
+
+    # (x + 1) ** 2 overflows int64 for x = 4e9.
+    df = pd.DataFrame({"A": pd.Series([4_000_000_000, -3], dtype=dtype)})
+    transformer = PowerTransformer(["A"], power=2, method="yeo-johnson")
+    out = transformer.transform_batch(df)
+    expected = [((4e9 + 1) ** 2 - 1) / 2, -np.log(4)]
+    np.testing.assert_allclose(out["A"].to_numpy(dtype=float), expected)
+
+
+def test_power_transformer_integer_dataset():
+    """Tests a negative power on an integer column through a Dataset."""
+    ds = ray.data.from_pandas(pd.DataFrame({"A": [1, 2, 4]}))
+    transformer = PowerTransformer(["A"], power=-1, method="box-cox")
+    out = transformer.transform(ds).to_pandas()
+    np.testing.assert_allclose(out["A"].to_numpy(dtype=float), [0, 0.5, 0.75])
+
+
 if __name__ == "__main__":
     import sys
 
